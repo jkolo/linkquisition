@@ -40,6 +40,19 @@ func WithActivationToken(environ []string, token string) []string {
 	return append(result, envActivationToken+"="+token, envStartupID+"="+token)
 }
 
+// ActivationToken returns the Wayland activation token in the passed environment, or
+// "" when there is none. Like the C library, it takes the last definition.
+func ActivationToken(environ []string) string {
+	token := ""
+	for _, entry := range environ {
+		if key, value, _ := strings.Cut(entry, "="); key == envActivationToken {
+			token = value
+		}
+	}
+
+	return token
+}
+
 // Returns a copy of the passed environment stripping some special values that
 // were inherited from linkquisition's own caller.
 //

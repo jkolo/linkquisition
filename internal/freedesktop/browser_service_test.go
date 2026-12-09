@@ -13,6 +13,7 @@ import (
 	"gopkg.in/alessio/shellescape.v1"
 
 	"github.com/strobotti/linkquisition"
+	"github.com/strobotti/linkquisition/internal/browserprofiles"
 )
 
 func TestOpenUrlWithBrowserDoesNotWaitForBrowserExit(t *testing.T) {
@@ -521,4 +522,63 @@ func TestOpenUrlWithBrowser_FallsBackToInheritedTokenWhenSourceHasNone(t *testin
 	b.SetActivationTokenSource(func() string { return "" })
 
 	assert.Equal(t, "from-caller|", launchAndReadActivationToken(t, b))
+}
+
+// launchAndReadArguments launches a fake browser of the given profile type that records
+// its command-line arguments and returns them.
+func launchAndReadArguments(t *testing.T, b *BrowserService, profileType string) string {
+	t.Helper()
+
+	out := filepath.Join(t.TempDir(), "args")
+	browser := &linkquisition.Browser{
+		Name:        "Fake Browser",
+		Command:     "sh -c 'printf \"%s \" \"$@\" > " + out + ".tmp && mv " + out + ".tmp " + out + "' fake %u",
+		ProfileType: profileType,
+	}
+	require.NoError(t, b.OpenUrlWithBrowser("https://example.com", browser))
+
+	var data []byte
+	require.Eventually(t, func() bool {
+		var err error
+		data, err = os.ReadFile(out)
+		return err == nil
+	}, 2*time.Second, 10*time.Millisecond)
+
+	return string(data)
+}
+
+func TestOpenUrlWithBrowser_PassesActivationTokenSwitchToChromium(t *testing.T) {
+	t.Setenv("XDG_ACTIVATION_TOKEN", "from-caller")
+	b := &BrowserService{}
+	b.SetActivationTokenSource(func() string { return "kwin-9" })
+
+	args := launchAndReadArguments(t, b, browserprofiles.TypeChromium)
+
+	assert.Contains(t, args, "--xdg-activation-token=kwin-9 ")
+	assert.Contains(t, args, "https://example.com")
+}
+
+func TestOpenUrlWithBrowser_PassesInheritedActivationTokenSwitchToChromium(t *testing.T) {
+	t.Setenv("XDG_ACTIVATION_TOKEN", "from-caller")
+
+	args := launchAndReadArguments(t, &BrowserService{}, browserprofiles.TypeChromium)
+
+	assert.Contains(t, args, "--xdg-activation-token=from-caller ")
+}
+
+func TestOpenUrlWithBrowser_NoActivationTokenSwitchWithoutToken(t *testing.T) {
+	t.Setenv("XDG_ACTIVATION_TOKEN", "")
+	t.Setenv("DESKTOP_STARTUP_ID", "")
+
+	args := launchAndReadArguments(t, &BrowserService{}, browserprofiles.TypeChromium)
+
+	assert.NotContains(t, args, "--xdg-activation-token")
+}
+
+func TestOpenUrlWithBrowser_NoActivationTokenSwitchForOtherBrowsers(t *testing.T) {
+	t.Setenv("XDG_ACTIVATION_TOKEN", "from-caller")
+
+	args := launchAndReadArguments(t, &BrowserService{}, browserprofiles.TypeFirefox)
+
+	assert.NotContains(t, args, "--xdg-activation-token")
 }

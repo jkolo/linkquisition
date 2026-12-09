@@ -173,3 +173,24 @@ func TestWithActivationToken_DoesNotMutateInput(t *testing.T) {
 		t.Errorf("WithActivationToken() mutated the input slice: got %v, want %v", input, original)
 	}
 }
+
+func TestActivationToken(t *testing.T) {
+	cases := map[string]struct {
+		environ []string
+		want    string
+	}{
+		"present":            {[]string{"HOME=/h", "XDG_ACTIVATION_TOKEN=kwin-3"}, "kwin-3"},
+		"absent":             {[]string{"HOME=/h", "DESKTOP_STARTUP_ID=x11_TIME1"}, ""},
+		"empty":              {[]string{"XDG_ACTIVATION_TOKEN="}, ""},
+		"last one wins":      {[]string{"XDG_ACTIVATION_TOKEN=old", "XDG_ACTIVATION_TOKEN=new"}, "new"},
+		"other case ignored": {[]string{"xdg_activation_token=kwin-3"}, ""},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := ActivationToken(tc.environ); got != tc.want {
+				t.Errorf("ActivationToken() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

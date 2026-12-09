@@ -20,6 +20,9 @@ import (
 
 var _ linkquisition.BrowserService = (*BrowserService)(nil)
 
+// chromiumActivationTokenSwitch passes an xdg-activation token to Chromium-based browsers.
+const chromiumActivationTokenSwitch = "--xdg-activation-token"
+
 type BrowserService struct {
 	XdgService          *XdgService
 	DesktopEntryService *DesktopEntryService
@@ -147,6 +150,12 @@ func (b *BrowserService) OpenUrlWithBrowser(u string, browser *linkquisition.Bro
 		}
 		command = addLaunchArgument(command, privateArgument)
 	}
+	environ := b.launchEnviron(os.Environ())
+	if token := launchenv.ActivationToken(environ); token != "" && browser.ProfileType == browserprofiles.TypeChromium {
+		// A running Chromium instance only takes the token from the command line that
+		// the new process forwards to it, not from the new process's environment.
+		command = addLaunchArgument(command, chromiumActivationTokenSwitch+"="+shellescape.Quote(token))
+	}
 	command = strings.ReplaceAll(command, "%u", u)
 	command = strings.ReplaceAll(command, "%U", u)
 
@@ -155,7 +164,7 @@ func (b *BrowserService) OpenUrlWithBrowser(u string, browser *linkquisition.Bro
 	// running hand the URL off and exit immediately, which is why the picker used to
 	// close only in that case.
 	cmd := exec.Command("sh", "-c", command)
-	cmd.Env = b.launchEnviron(cmd.Environ())
+	cmd.Env = environ
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("failed to open URL %#q with browser %#q: %v", u, browser.Name, err)
 	}
